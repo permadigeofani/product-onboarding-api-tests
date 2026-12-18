@@ -55,11 +55,11 @@ public class DemoServer {
 
         switch (request) {
             case "POST products/1" -> send(exchange, 201, service.create(readJson(exchange)).toJson());
-            case "GET products/2" -> send(exchange, 200, service.find(id(path)).toJson());
-            case "GET catalog/2" -> send(exchange, 200, service.findInCatalog(id(path)));
-            case "PUT products/2" -> send(exchange, 200, service.perform(id(path), "edit", readJson(exchange)).toJson());
+            case "GET products/2" -> send(exchange, 200, service.find(id(path[1])).toJson());
+            case "GET catalog/3" -> send(exchange, 200, service.findInCatalog(path[1], id(path[2])));
+            case "PUT products/2" -> send(exchange, 200, service.perform(id(path[1]), "edit", readJson(exchange)).toJson());
             case "DELETE products/2" -> {
-                service.perform(id(path), "delete", Map.of());
+                service.perform(id(path[1]), "delete", Map.of());
                 send(exchange, 204, null);
             }
             case "POST products/2" -> {
@@ -72,14 +72,14 @@ public class DemoServer {
                 }
                 send(exchange, 200, service.upload(readText(exchange)));
             }
-            case "POST products/3" -> send(exchange, 200, service.perform(id(path), path[2], readJson(exchange)).toJson());
+            case "POST products/3" -> send(exchange, 200, service.perform(id(path[1]), path[2], readJson(exchange)).toJson());
             default -> throw new ApiException(404, "Not found");
         }
     }
 
-    private static int id(String[] path) {
+    private static int id(String text) {
         try {
-            return Integer.parseInt(path[1]);
+            return Integer.parseInt(text);
         } catch (NumberFormatException e) {
             throw new ApiException(404, "Not found");
         }

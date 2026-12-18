@@ -18,8 +18,8 @@ public class ProductClient {
         return given().get("/products/{id}", id);
     }
 
-    public Response getFromCatalog(int id) {
-        return given().get("/catalog/{id}", id);
+    public Response getFromCatalog(String channel, int id) {
+        return given().get("/catalog/{channel}/{id}", channel, id);
     }
 
     public Response edit(int id, Map<String, Object> changes) {

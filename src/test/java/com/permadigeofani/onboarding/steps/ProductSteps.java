@@ -7,16 +7,22 @@ import io.cucumber.java.en.When;
 import io.restassured.response.Response;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertTrue;
 
 public class ProductSteps {
+    private static final List<String> CHANNELS = List.of("app", "website");
+    private static final List<String> NUMBERS = List.of("price", "quotaGb", "validityDays");
     private static final Map<String, Object> VALID_PRODUCT = Map.of(
-            "name", "Blue mug",
-            "description", "A mug for hot drinks",
+            "name", "Weekend Data",
+            "description", "Extra data for the weekend",
             "price", 50000,
+            "quotaGb", 10,
+            "validityDays", 7,
+            "channels", CHANNELS,
             "startDate", "2030-01-01",
             "endDate", "2030-12-31");
 
@@ -107,14 +113,26 @@ public class ProductSteps {
 
     @And("customers see {string} as {string}")
     public void customersSee(String field, String value) {
-        Response product = context.client.getFromCatalog(context.productId);
-        product.then().statusCode(200);
-        assertEquals(product.path(field), toJsonValue(field, value), "Catalog value of " + field);
+        for (String channel : CHANNELS) {
+            Response product = context.client.getFromCatalog(channel, context.productId);
+            product.then().statusCode(200);
+            assertEquals(product.path(field), toJsonValue(field, value), field + " in channel " + channel);
+        }
+    }
+
+    @And("the product is sold in the {string}")
+    public void theProductIsSoldIn(String channel) {
+        context.client.getFromCatalog(channel, context.productId).then().statusCode(200);
+    }
+
+    @And("the product is not sold in the {string}")
+    public void theProductIsNotSoldIn(String channel) {
+        context.client.getFromCatalog(channel, context.productId).then().statusCode(404);
     }
 
     @And("customers do not see the product")
     public void customersDoNotSeeTheProduct() {
-        context.client.getFromCatalog(context.productId).then().statusCode(404);
+        CHANNELS.forEach(this::theProductIsNotSoldIn);
     }
 
     private Response perform(String action) {
@@ -137,7 +155,9 @@ public class ProductSteps {
     }
 
     private static Object toJsonValue(String field, String value) {
-        boolean wholeNumber = value.matches("-?\\d+");
-        return field.equals("price") && wholeNumber ? (Object) Integer.valueOf(value) : value;
+        if (NUMBERS.contains(field) && value.matches("-?\\d+")) {
+            return Integer.valueOf(value);
+        }
+        return field.equals("channels") && !value.isEmpty() ? List.of(value) : value;
     }
 }

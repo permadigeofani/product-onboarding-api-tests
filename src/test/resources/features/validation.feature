@@ -7,14 +7,18 @@ Feature: Validation on submit
     And the product status is "Draft"
 
     Examples:
-      | field     | value      |
-      | name      |            |
-      | price     |            |
-      | price     | abc        |
-      | price     | 0          |
-      | price     | -1         |
-      | startDate | 31-01-2030 |
-      | endDate   | 2029-12-31 |
+      | field        | value      |
+      | name         |            |
+      | price        |            |
+      | price        | abc        |
+      | price        | 0          |
+      | price        | -1         |
+      | quotaGb      | 0          |
+      | validityDays | 0          |
+      | channels     |            |
+      | channels     | kiosk      |
+      | startDate    | 31-01-2030 |
+      | endDate      | 2029-12-31 |
 
   Scenario: A product can start and end on the same day
     Given a draft where "endDate" is "2030-01-01"

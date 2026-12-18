@@ -3,6 +3,7 @@ package com.permadigeofani.onboarding.server;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,8 +13,10 @@ import java.util.Set;
 
 /** The business rules of the demo: statuses, validation and bulk upload. */
 class ProductService {
-    private static final List<String> FIELDS = List.of("name", "description", "price", "startDate", "endDate");
-    private static final List<String> CSV_HEADER = List.of("name", "price", "startDate", "endDate");
+    private static final List<String> REQUIRED =
+            List.of("name", "price", "quotaGb", "validityDays", "channels", "startDate", "endDate");
+    private static final List<String> NUMBERS = List.of("price", "quotaGb", "validityDays");
+    private static final Set<String> CHANNELS = Set.of("app", "website");
 
     private final Map<Integer, Product> products = new HashMap<>();
     private final boolean withBug;
@@ -38,10 +41,11 @@ class ProductService {
         return product;
     }
 
-    Map<String, Object> findInCatalog(int id) {
+    /** What customers see in one sales channel. */
+    Map<String, Object> findInCatalog(String channel, int id) {
         Product product = find(id);
-        if (product.published == null) {
-            throw new ApiException(404, "Product " + id + " is not published");
+        if (product.published == null || !((Collection<?>) product.published.get("channels")).contains(channel)) {
+            throw new ApiException(404, "Product " + id + " is not sold in channel " + channel);
         }
         return product.published;
     }
@@ -119,44 +123,51 @@ class ProductService {
 
     private static void checkHeader(String line) {
         List<String> header = List.of(line.split(",", -1));
-        for (String column : CSV_HEADER) {
+        for (String column : REQUIRED) {
             if (!header.contains(column)) {
                 throw new ApiException(422, "Column '" + column + "' is missing", column);
             }
         }
-        if (!header.equals(CSV_HEADER)) {
-            throw new ApiException(422, "Columns must be " + String.join(",", CSV_HEADER));
+        if (!header.equals(REQUIRED)) {
+            throw new ApiException(422, "Columns must be " + String.join(",", REQUIRED));
         }
     }
 
     private static Map<String, Object> parseRow(String line) {
         String[] cells = line.split(",", -1);
-        if (cells.length != CSV_HEADER.size()) {
-            throw new ApiException(422, "Row must have " + CSV_HEADER.size() + " cells");
+        if (cells.length != REQUIRED.size()) {
+            throw new ApiException(422, "Row must have " + REQUIRED.size() + " cells");
         }
         Map<String, Object> values = new LinkedHashMap<>();
         for (int i = 0; i < cells.length; i++) {
-            values.put(CSV_HEADER.get(i), cells[i].strip());
+            values.put(REQUIRED.get(i), cells[i].strip());
         }
-        String price = values.get("price").toString();
-        if (!price.isEmpty()) {
-            try {
-                values.put("price", Integer.valueOf(price));
-            } catch (NumberFormatException e) {
-                throw new ApiException(422, "Price must be a whole number", "price");
+        for (String field : NUMBERS) {
+            String cell = values.get(field).toString();
+            if (cell.matches("-?\\d{1,9}")) {
+                values.put(field, Integer.valueOf(cell));
             }
+        }
+        String channels = values.get("channels").toString();
+        if (!channels.isEmpty()) {
+            values.put("channels", List.of(channels.split("\\|")));
         }
         return values;
     }
 
     private static void validate(Map<String, Object> values) {
-        for (String field : CSV_HEADER) {
+        for (String field : REQUIRED) {
             if (isEmpty(values.get(field))) {
                 throw new ApiException(422, "Field '" + field + "' is required", field);
             }
         }
-        if (!(values.get("price") instanceof Integer price) || price <= 0) {
-            throw new ApiException(422, "Price must be a whole number above 0", "price");
+        for (String field : NUMBERS) {
+            if (!(values.get(field) instanceof Integer number) || number <= 0) {
+                throw new ApiException(422, "Field '" + field + "' must be a whole number above 0", field);
+            }
+        }
+        if (!(values.get("channels") instanceof Collection<?> channels) || !CHANNELS.containsAll(channels)) {
+            throw new ApiException(422, "Channels can only be app and website", "channels");
         }
         LocalDate start = parseDate(values, "startDate");
         LocalDate end = parseDate(values, "endDate");
@@ -179,11 +190,11 @@ class ProductService {
 
     private static Map<String, Object> onlyKnownFields(Map<String, Object> values) {
         Map<String, Object> known = new LinkedHashMap<>(values);
-        known.keySet().retainAll(FIELDS);
+        known.keySet().removeIf(field -> !REQUIRED.contains(field) && !field.equals("description"));
         return known;
     }
 
     private static boolean isEmpty(Object value) {
-        return value == null || value.toString().isBlank();
+        return value == null || value.toString().isBlank() || value instanceof Collection<?> list && list.isEmpty();
     }
 }
